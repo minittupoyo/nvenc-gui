@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: latest
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install Wails CLI
+        shell: bash
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)
+      - name: Build
+        run: wails3 build
+      - name: Package
+        shell: bash
+        run: |
+          name="nvenc-gui-${GITHUB_REF_NAME}-windows-amd64"
+          mkdir "$name"
+          cp bin/nvenc-gui.exe README.md "$name"/
+          powershell -NoProfile -Command "Compress-Archive -Path '$name' -DestinationPath '$name.zip'"
+          sha256sum "$name.zip" > "$name.zip.sha256"
+          echo "ASSET=$name.zip" >> "$GITHUB_ENV"
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            ${{ env.ASSET }}
+            ${{ env.ASSET }}.sha256
+          generate_release_notes: true
