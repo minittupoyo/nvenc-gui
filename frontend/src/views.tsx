@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
 import { Spinner } from '@/components/ui/spinner'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Choice, Icon } from './ui'
 import { baseName, fmtDur, fmtSize } from './util'
 
@@ -140,6 +141,12 @@ export function SettingsDialog({ settings, status, presets, onClose, onSettings,
           <DialogDescription className="sr-only">NVEncCと出力先の設定</DialogDescription>
         </DialogHeader>
 
+        <Tabs defaultValue="tools" className="gap-3">
+          <TabsList variant="line" className="w-full justify-start border-b">
+            <TabsTrigger value="tools" className="flex-none px-3">ツール</TabsTrigger>
+            <TabsTrigger value="general" className="flex-none px-3">エンコードと出力</TabsTrigger>
+          </TabsList>
+          <TabsContent value="tools" className="overflow-y-auto pr-1" style={{ height: 400 }}>
         <FieldGroup className="gap-3">
           <h3 className="text-xs font-semibold">NVEncC</h3>
           <dl className="selectable grid grid-cols-[6rem_1fr] gap-x-3 gap-y-1">
@@ -185,8 +192,10 @@ export function SettingsDialog({ settings, status, presets, onClose, onSettings,
           <Separator />
           <h3 className="text-xs font-semibold">FFmpeg</h3>
           <FFmpegInstall ffmpeg={status.ffmpeg} ffprobe={status.ffprobe} onDone={onStatus} />
-
-          <Separator />
+        </FieldGroup>
+          </TabsContent>
+          <TabsContent value="general" style={{ height: 400 }}>
+        <FieldGroup className="gap-3">
           <h3 className="text-xs font-semibold">エンコード</h3>
           <Field orientation="horizontal">
             <FieldLabel className="w-24 flex-none! font-normal text-muted-foreground">既定のプリセット</FieldLabel>
@@ -217,6 +226,8 @@ export function SettingsDialog({ settings, status, presets, onClose, onSettings,
             <Button variant="outline" onClick={async () => { const d = await api.ChooseDirectory('保存先フォルダ'); if (d) save({ outputDir: d }) }}>参照...</Button>
           </Field>
         </FieldGroup>
+          </TabsContent>
+        </Tabs>
 
         <DialogFooter>
           <Button onClick={onClose} disabled={busy}>閉じる</Button>
