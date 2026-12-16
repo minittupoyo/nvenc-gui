@@ -59,6 +59,7 @@ export default function App() {
   const [err, setErr] = useState('')
   const [saving, setSaving] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [outputCustom, setOutputCustom] = useState(false)
   const [rangeOpen, setRangeOpen] = useState(false)
   const [folderDir, setFolderDir] = useState<string | null>(null)
   const [confirmState, setConfirm] = useState<ConfirmState | null>(null)
@@ -135,6 +136,7 @@ export default function App() {
     setRangeEnd('')
     setO((cur) => (cur ? adapt(cur, m) : cur))
     setOutput(await api.SuggestOutput(m.path, o!.container))
+    setOutputCustom(false)
     setView('main')
     const r = [m.path, ...recent.filter((p) => p !== m.path)].slice(0, 6)
     setRecent(r)
@@ -194,7 +196,10 @@ export default function App() {
 
   const chooseOutput = async () => {
     const p = await api.ChooseOutput(output, o!.container).catch(fail)
-    if (p) setOutput(p)
+    if (p) {
+      setOutput(p)
+      setOutputCustom(true)
+    }
   }
 
   const addJob = async (quiet = false) => {
@@ -205,7 +210,8 @@ export default function App() {
     }
     try {
       await api.AddJob(src.path, output, preset?.name ?? 'カスタム', summarize(fullOptions), fullOptions)
-      setOutput(await api.SuggestOutput(src.path, fullOptions.container))
+      // 手動で決めた名前は保持し、自動の名前だけ次の候補に進める
+      if (!outputCustom) setOutput(await api.SuggestOutput(src.path, fullOptions.container))
       if (!quiet) toast('キューに追加しました', { label: 'キューを表示', run: () => setView('queue') })
       return true
     } catch (e) {
@@ -373,7 +379,7 @@ export default function App() {
                   )}
                 </SrcLine>
                 <SrcLine label="保存先">
-                  <Input className="flex-1 font-mono" value={output} onChange={(e) => setOutput(e.target.value)} placeholder="ソースを開くと自動入力されます" />
+                  <Input className="flex-1 font-mono" value={output} onChange={(e) => { setOutput(e.target.value); setOutputCustom(true) }} placeholder="ソースを開くと自動入力されます" />
                   <Button variant="outline" onClick={chooseOutput}>参照...</Button>
                 </SrcLine>
               </section>
