@@ -25,24 +25,24 @@ func TestScanAndPlan(t *testing.T) {
 	}
 
 	c := filepath.Join(root, "sub", "c.MP4")
-	if got := a.FolderOutput(c, root, out, true, "mkv", false); got != filepath.Join(out, "sub", "c.mkv") {
+	if got := a.FolderOutput(c, root, out, true, OutSpec{Container: "mkv"}, false); got != filepath.Join(out, "sub", "c.mkv") {
 		t.Fatalf("keep: %s", got)
 	}
-	if got := a.FolderOutput(c, root, out, false, "mkv", false); got != filepath.Join(out, "c.mkv") {
+	if got := a.FolderOutput(c, root, out, false, OutSpec{Container: "mkv"}, false); got != filepath.Join(out, "c.mkv") {
 		t.Fatalf("flat: %s", got)
 	}
-	if got := a.FolderOutput(c, root, "", false, "mp4", false); got != filepath.Join(root, "sub", "c (1).mp4") {
+	if got := a.FolderOutput(c, root, "", false, OutSpec{Container: "mp4"}, false); got != filepath.Join(root, "sub", "c (1).mp4") {
 		t.Fatalf("same dir same name: %s", got)
 	}
-	if got := a.FolderOutput(filepath.Join(root, "a.mkv"), root, "", false, "mkv", true); got != filepath.Join(root, "a (1).mkv") {
+	if got := a.FolderOutput(filepath.Join(root, "a.mkv"), root, "", false, OutSpec{Container: "mkv"}, true); got != filepath.Join(root, "a (1).mkv") {
 		t.Fatalf("self is not a duplicate: %s", got)
 	}
 	os.MkdirAll(filepath.Join(out, "sub"), 0o755)
 	os.WriteFile(filepath.Join(out, "sub", "c.mkv"), []byte("x"), 0o644)
-	if got := a.FolderOutput(c, root, out, true, "mkv", true); got != "" {
+	if got := a.FolderOutput(c, root, out, true, OutSpec{Container: "mkv"}, true); got != "" {
 		t.Fatalf("skip: %s", got)
 	}
-	if got := a.FolderOutput(c, root, out, true, "mkv", false); got != filepath.Join(out, "sub", "c (1).mkv") {
+	if got := a.FolderOutput(c, root, out, true, OutSpec{Container: "mkv"}, false); got != filepath.Join(out, "sub", "c (1).mkv") {
 		t.Fatalf("unique: %s", got)
 	}
 }

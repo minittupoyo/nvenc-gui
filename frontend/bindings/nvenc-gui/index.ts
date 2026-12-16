@@ -15,6 +15,7 @@ export type {
     MediaInfo,
     NVEncStatus,
     Options,
+    OutSpec,
     Preset,
     ReleaseInfo,
     Settings,

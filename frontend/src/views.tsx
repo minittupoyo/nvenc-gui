@@ -225,6 +225,15 @@ export function SettingsDialog({ settings, status, presets, onClose, onSettings,
             <Input value={settings.outputDir} placeholder="ソースと同じフォルダ" onChange={(e) => save({ outputDir: e.target.value })} />
             <Button variant="outline" onClick={async () => { const d = await api.ChooseDirectory('保存先フォルダ'); if (d) save({ outputDir: d }) }}>参照...</Button>
           </Field>
+          <Field orientation="horizontal">
+            <FieldLabel className="w-24 flex-none! font-normal text-muted-foreground">サブフォルダ</FieldLabel>
+            <Input value={settings.outputSubdir} placeholder="なし" onChange={(e) => save({ outputSubdir: e.target.value })} />
+          </Field>
+          <Field orientation="horizontal">
+            <FieldLabel className="w-24 flex-none! font-normal text-muted-foreground">ファイル名</FieldLabel>
+            <Input value={settings.autoNameFormat} placeholder="{source}" onChange={(e) => save({ autoNameFormat: e.target.value })} />
+          </Field>
+          <p className="pl-27 text-xs text-muted-foreground">サブフォルダとファイル名には {'{source}'} {'{preset}'} {'{codec}'} {'{date}'} {'{time}'} を使えます。例: {'{source} [{preset}]'}</p>
         </FieldGroup>
           </TabsContent>
         </Tabs>

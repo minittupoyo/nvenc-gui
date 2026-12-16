@@ -90,7 +90,7 @@ export function FolderDialog({ initialDir, defaultOutDir, baseOptions, presets, 
   const add = () =>
     onAdd({
       files: chosen.map((f) => f.path),
-      outputFor: (input) => api.FolderOutput(input, root, effOut, keep && recursive, container, skip),
+      outputFor: (input) => api.FolderOutput(input, root, effOut, keep && recursive, { container, codec: opts.codec, preset: preset?.name ?? '' }, skip),
       options: opts,
       presetName: (preset?.name ?? 'カスタム') + (dirty ? ' (変更あり)' : ''),
       allAudio,

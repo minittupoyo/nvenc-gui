@@ -71,8 +71,8 @@ export function FileExists(path: string): $CancellablePromise<boolean> {
 /**
  * FolderOutput plans the output path for a file found by ScanFolder. It returns "" when the file is skipped.
  */
-export function FolderOutput(input: string, root: string, outDir: string, keepStructure: boolean, container: string, skipExisting: boolean): $CancellablePromise<string> {
-    return $Call.ByID(973253956, input, root, outDir, keepStructure, container, skipExisting);
+export function FolderOutput(input: string, root: string, outDir: string, keepStructure: boolean, sp: $models.OutSpec, skipExisting: boolean): $CancellablePromise<string> {
+    return $Call.ByID(973253956, input, root, outDir, keepStructure, sp, skipExisting);
 }
 
 /**
@@ -164,6 +164,6 @@ export function StopQueue(): $CancellablePromise<void> {
     return $Call.ByID(3238593792);
 }
 
-export function SuggestOutput(input: string, container: string): $CancellablePromise<string> {
-    return $Call.ByID(1236526828, input, container);
+export function SuggestOutput(input: string, sp: $models.OutSpec): $CancellablePromise<string> {
+    return $Call.ByID(1236526828, input, sp);
 }

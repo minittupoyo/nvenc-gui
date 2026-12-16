@@ -11,6 +11,7 @@ type Settings struct {
 	NVEncPath       string `json:"nvencPath"`
 	OutputDir       string `json:"outputDir"`
 	AutoNameFormat  string `json:"autoNameFormat"`
+	OutputSubdir    string `json:"outputSubdir"`
 	DefaultPreset   string `json:"defaultPreset"`
 	ClearFinished   bool   `json:"clearFinished"`
 	PreventOverride bool   `json:"preventOverride"`

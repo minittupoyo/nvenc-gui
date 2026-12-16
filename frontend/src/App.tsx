@@ -25,11 +25,12 @@ import { baseName, channelLabel, fmtDur, fmtSize, fmtTime, parseTime, summarize 
 type View = 'main' | 'queue' | 'log'
 
 const emptyStatus = { found: false, path: '', version: '', codecs: [], gpu: '', ffprobe: '', error: '' } as NVEncStatus
-const emptySettings = { nvencPath: '', outputDir: '', autoNameFormat: '', defaultPreset: '', clearFinished: false, preventOverride: true, maxParallel: 1 } as Settings
+const emptySettings = { nvencPath: '', outputDir: '', autoNameFormat: '', outputSubdir: '', defaultPreset: '', clearFinished: false, preventOverride: true, maxParallel: 1 } as Settings
 
 type Tmpl = { o: Options; presetId: string; modified: boolean }
 type Entry = Tmpl & { src: MediaInfo; rangeStart: string; rangeEnd: string; output: string; outputCustom: boolean }
 
+const specOf = (o: Options, preset?: string) => ({ container: o.container, codec: o.codec, preset: preset ?? '' })
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v))
 const setExt = (p: string, ext: string) => p.replace(/\.[^.\\/]+$/, '') + '.' + ext
 
@@ -121,20 +122,33 @@ export default function App() {
   const confirm = (c: Omit<ConfirmState, 'resolve'>) =>
     new Promise<boolean>((resolve) => setConfirm({ ...c, resolve: (v) => { setConfirm(null); resolve(v) } }))
 
+  const presetName = (id: string) => presets.find((p) => p.id === id)?.name
+
+  // 自動命名の出力は、プリセットやコーデックの変更に合わせて名前を作り直す
+  const autoName = async (i: number, x: Entry) => {
+    if (x.outputCustom) return
+    const out = await api.SuggestOutput(x.src.path, specOf(x.o, presetName(x.presetId)))
+    setEntries((l) => l.map((y, j) => (j === i && !y.outputCustom ? { ...y, output: out } : y)))
+  }
+
   const set = (p: Partial<Options>) => {
     patch({ o: { ...o, ...p }, modified: true, ...(p.container && output ? { output: setExt(output, p.container) } : {}) })
+    if (ent) autoName(sel, { ...ent, o: { ...o, ...p } })
   }
 
   const applyPreset = (p: Preset) => {
     const no = adapt(clone(p.options), src)
     patch({ o: no, presetId: p.id, modified: false, ...(output ? { output: setExt(output, no.container) } : {}) })
+    if (ent) autoName(sel, { ...ent, o: no, presetId: p.id })
   }
 
   const applyToAll = () => {
-    setEntries((l) => l.map((x) => {
+    const next = entries.map((x) => {
       const no = adapt(clone(o), x.src)
       return { ...x, o: no, presetId, modified, output: x.output ? setExt(x.output, no.container) : x.output }
-    }))
+    })
+    setEntries(next)
+    next.forEach((x, i) => autoName(i, x))
     toast(`${entries.length}件に設定を適用しました`)
   }
 
@@ -147,7 +161,7 @@ export default function App() {
     const list: Entry[] = []
     for (const m of ms) {
       const opt = adapt(clone(base.o), m)
-      list.push({ src: m, o: opt, presetId: base.presetId, modified: base.modified, rangeStart: '', rangeEnd: '', output: await api.SuggestOutput(m.path, opt.container), outputCustom: false })
+      list.push({ src: m, o: opt, presetId: base.presetId, modified: base.modified, rangeStart: '', rangeEnd: '', output: await api.SuggestOutput(m.path, specOf(opt, presetName(base.presetId))), outputCustom: false })
     }
     setEntries(list)
     setSel(0)
@@ -203,7 +217,7 @@ export default function App() {
           const opt = { ...adapt(clone(base), m), start: 0, end: 0, trimStart: 0, trimEnd: 0 } as Options
           if (plan?.allAudio && base.audio.length) opt.audio = m.audio.map((t) => ({ ...base.audio[0], track: t.index }))
           if (plan?.allSubs) opt.subCopy = m.subs.map((t) => t.index)
-          await api.AddJob(m.path, out || (await api.SuggestOutput(m.path, opt.container)), plan?.presetName ?? preset?.name ?? 'カスタム', summarize(opt), opt)
+          await api.AddJob(m.path, out || (await api.SuggestOutput(m.path, specOf(opt, plan?.presetName ?? preset?.name))), plan?.presetName ?? preset?.name ?? 'カスタム', summarize(opt), opt)
           n++
         } catch (e) {
           fail(`${baseName(p)}: ${(e as any)?.message ?? e}`)
@@ -242,7 +256,7 @@ export default function App() {
     try {
       for (const x of targets) {
         const opt = fullOf(x)
-        const out = x.output || (await api.SuggestOutput(x.src.path, opt.container))
+        const out = x.output || (await api.SuggestOutput(x.src.path, specOf(opt, presetName(x.presetId))))
         await api.AddJob(x.src.path, out, presets.find((p) => p.id === x.presetId)?.name ?? 'カスタム', summarize(opt), opt)
         n++
       }
@@ -250,7 +264,7 @@ export default function App() {
       fail(x)
     }
     // 手動で決めた名前は保持し、自動の名前だけ次の候補に進める
-    const next = await Promise.all(entries.map(async (x) => (targets.includes(x) && !x.outputCustom ? await api.SuggestOutput(x.src.path, x.o.container) : x.output)))
+    const next = await Promise.all(entries.map(async (x) => (targets.includes(x) && !x.outputCustom ? await api.SuggestOutput(x.src.path, specOf(x.o, presetName(x.presetId))) : x.output)))
     setEntries((l) => l.map((x, i) => ({ ...x, output: next[i] })))
     if (n && !quiet) toast(n > 1 ? `${n}件をキューに追加しました` : 'キューに追加しました', { label: 'キューを表示', run: () => setView('queue') })
     return n === targets.length

@@ -207,6 +207,15 @@ export interface Options {
     "extra": string;
 }
 
+/**
+ * OutSpec carries the values available to output name templates.
+ */
+export interface OutSpec {
+    "container": string;
+    "codec": string;
+    "preset": string;
+}
+
 export interface Preset {
     "id": string;
     "name": string;
@@ -226,6 +235,7 @@ export interface Settings {
     "nvencPath": string;
     "outputDir": string;
     "autoNameFormat": string;
+    "outputSubdir": string;
     "defaultPreset": string;
     "clearFinished": boolean;
     "preventOverride": boolean;

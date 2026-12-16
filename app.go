@@ -299,17 +299,16 @@ func (a *App) ProbeFile(path string) (*MediaInfo, error) {
 	return probeNVEncC(ctx, nv, path)
 }
 
-func (a *App) SuggestOutput(input, container string) string {
+func (a *App) SuggestOutput(input string, sp OutSpec) string {
 	dir := a.st.sets.OutputDir
 	if dir == "" {
 		dir = filepath.Dir(input)
 	}
-	return a.uniqueOutput(dir, input, container)
+	return a.uniqueOutput(a.withSubdir(dir, input, sp), a.outputBase(input, sp), input, sp.Container)
 }
 
 // uniqueOutput returns a path in dir that exists neither on disk nor in the queue.
-func (a *App) uniqueOutput(dir, input, container string) string {
-	base := strings.TrimSuffix(filepath.Base(input), filepath.Ext(input))
+func (a *App) uniqueOutput(dir, base, input, container string) string {
 	if container == "" {
 		container = "mkv"
 	}
@@ -732,7 +731,7 @@ func (a *App) ScanFolder(root string, recursive bool, exclude string) ([]FolderF
 }
 
 // FolderOutput plans the output path for a file found by ScanFolder. It returns "" when the file is skipped.
-func (a *App) FolderOutput(input, root, outDir string, keepStructure bool, container string, skipExisting bool) string {
+func (a *App) FolderOutput(input, root, outDir string, keepStructure bool, sp OutSpec, skipExisting bool) string {
 	dir := filepath.Dir(input)
 	if outDir != "" {
 		dir = outDir
@@ -742,12 +741,13 @@ func (a *App) FolderOutput(input, root, outDir string, keepStructure bool, conta
 			}
 		}
 	}
+	dir = a.withSubdir(dir, input, sp)
+	base := a.outputBase(input, sp)
 	if skipExisting {
-		base := strings.TrimSuffix(filepath.Base(input), filepath.Ext(input))
-		cand := filepath.Join(dir, base+"."+container)
+		cand := filepath.Join(dir, base+"."+sp.Container)
 		if _, err := os.Stat(cand); err == nil && !strings.EqualFold(filepath.Clean(cand), filepath.Clean(input)) {
 			return ""
 		}
 	}
-	return a.uniqueOutput(dir, input, container)
+	return a.uniqueOutput(dir, base, input, sp.Container)
 }
