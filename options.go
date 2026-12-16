@@ -60,8 +60,12 @@ type Options struct {
 	SubBurn  int          `json:"subBurn"` // 0 = none
 	Chapters bool         `json:"chapters"`
 
-	Start float64 `json:"start"` // seconds
+	Start float64 `json:"start"` // seconds (keyframe seek)
 	End   float64 `json:"end"`   // 0 = to end
+
+	// フレーム単位の範囲(指定時はStart/Endより優先)。TrimEndは最後に含めるフレーム、0で最後まで
+	TrimStart int `json:"trimStart"`
+	TrimEnd   int `json:"trimEnd"`
 
 	Extra string `json:"extra"`
 }
@@ -94,11 +98,19 @@ func (o Options) BuildArgs(input, output string) []string {
 		add("--avhw")
 	}
 	add("-i", input)
-	if o.Start > 0 {
-		add("--seek", fmtTime(o.Start))
-	}
-	if o.End > 0 {
-		add("--seekto", fmtTime(o.End))
+	if o.TrimStart > 0 || o.TrimEnd > 0 {
+		end := "2147483647"
+		if o.TrimEnd > 0 {
+			end = itoa(o.TrimEnd)
+		}
+		add("--trim", itoa(o.TrimStart)+":"+end)
+	} else {
+		if o.Start > 0 {
+			add("--seek", fmtTime(o.Start))
+		}
+		if o.End > 0 {
+			add("--seekto", fmtTime(o.End))
+		}
 	}
 
 	codec := o.Codec

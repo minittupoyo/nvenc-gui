@@ -93,6 +93,7 @@ export interface NVEncStatus {
     "codecs": string[] | null;
     "gpu": string;
     "ffprobe": string;
+    "ffmpeg": string;
     "error": string;
 }
 
@@ -189,7 +190,7 @@ export interface Options {
     "chapters": boolean;
 
     /**
-     * seconds
+     * seconds (keyframe seek)
      */
     "start": number;
 
@@ -197,6 +198,12 @@ export interface Options {
      * 0 = to end
      */
     "end": number;
+
+    /**
+     * フレーム単位の範囲(指定時はStart/Endより優先)。TrimEndは最後に含めるフレーム、0で最後まで
+     */
+    "trimStart": number;
+    "trimEnd": number;
     "extra": string;
 }
 

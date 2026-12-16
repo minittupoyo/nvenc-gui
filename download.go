@@ -75,7 +75,7 @@ func fetchLatest(ctx context.Context) (*ReleaseInfo, error) {
 
 func emitDownload(p DownloadProgress) { emit("download", p) }
 
-func downloadFile(ctx context.Context, url, dest string, size int64) error {
+func downloadFile(ctx context.Context, url, dest string, size int64, report func(DownloadProgress)) error {
 	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -106,7 +106,7 @@ func downloadFile(ctx context.Context, url, dest string, size int64) error {
 			done += int64(n)
 			if time.Since(last) > 100*time.Millisecond {
 				last = time.Now()
-				emitDownload(DownloadProgress{Phase: "download", Done: done, Total: total})
+				report(DownloadProgress{Phase: "download", Done: done, Total: total})
 			}
 		}
 		if rerr == io.EOF {
@@ -118,7 +118,7 @@ func downloadFile(ctx context.Context, url, dest string, size int64) error {
 	}
 }
 
-func extract7z(ctx context.Context, archive, dest string) error {
+func extract7z(ctx context.Context, archive, dest string, report func(DownloadProgress)) error {
 	r, err := sevenzip.OpenReader(archive)
 	if err != nil {
 		return err
@@ -169,7 +169,7 @@ func extract7z(ctx context.Context, archive, dest string) error {
 				done += int64(n)
 				if time.Since(last) > 100*time.Millisecond {
 					last = time.Now()
-					emitDownload(DownloadProgress{Phase: "extract", Done: done, Total: total})
+					report(DownloadProgress{Phase: "extract", Done: done, Total: total})
 				}
 			}
 			if rerr == io.EOF {

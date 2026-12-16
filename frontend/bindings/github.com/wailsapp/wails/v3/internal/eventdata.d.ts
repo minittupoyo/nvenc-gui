@@ -14,6 +14,7 @@ declare module "@wailsio/runtime" {
         interface CustomEvents {
             "close-requested": boolean;
             "download": main$0.DownloadProgress;
+            "download-ffmpeg": main$0.DownloadProgress;
             "files-dropped": string[] | null;
             "log": string;
             "queue": main$0.Job[] | null;

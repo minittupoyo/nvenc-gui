@@ -21,6 +21,10 @@ export function CancelDownload(): $CancellablePromise<void> {
     return $Call.ByID(2532515671);
 }
 
+export function CancelFFmpegDownload(): $CancellablePromise<void> {
+    return $Call.ByID(3739477626);
+}
+
 /**
  * CancelJob stops one running job; the rest of the queue continues.
  */
@@ -52,6 +56,10 @@ export function DeletePreset(id: string): $CancellablePromise<void> {
     return $Call.ByID(1258145785, id);
 }
 
+export function DownloadFFmpeg(): $CancellablePromise<void> {
+    return $Call.ByID(1300652028);
+}
+
 export function DownloadNVEnc(): $CancellablePromise<void> {
     return $Call.ByID(3192902223);
 }
@@ -65,6 +73,13 @@ export function FileExists(path: string): $CancellablePromise<boolean> {
  */
 export function FolderOutput(input: string, root: string, outDir: string, keepStructure: boolean, container: string, skipExisting: boolean): $CancellablePromise<string> {
     return $Call.ByID(973253956, input, root, outDir, keepStructure, container, skipExisting);
+}
+
+/**
+ * Frame returns a JPEG data URL of the frame at t seconds, scaled to the given width.
+ */
+export function Frame(path: string, t: number, width: number): $CancellablePromise<string> {
+    return $Call.ByID(1419528270, path, t, width);
 }
 
 export function GetLog(): $CancellablePromise<string> {
@@ -81,6 +96,10 @@ export function IsDir(path: string): $CancellablePromise<boolean> {
 
 export function IsRunning(): $CancellablePromise<boolean> {
     return $Call.ByID(1670839396);
+}
+
+export function LatestFFmpeg(): $CancellablePromise<$models.ReleaseInfo | null> {
+    return $Call.ByID(2085130523);
 }
 
 export function LatestRelease(): $CancellablePromise<$models.ReleaseInfo | null> {

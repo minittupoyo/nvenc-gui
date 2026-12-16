@@ -17,4 +17,4 @@ wails3 build    # bin/nvenc-gui.exe を生成
 NVENC_EXE=<NVEncC64.exe> NVENC_SAMPLE=<動画> go test ./...
 ```
 
-ffprobeがPATHまたはNVEncCと同じフォルダにあれば、再生時間や言語などの詳細なソース情報を表示します。
+ffmpeg/ffprobe (PATH上、NVEncCと同じフォルダ、またはアプリ設定からのダウンロード) があれば、再生時間や言語などの詳細なソース情報と、範囲エディタのプレビューを使えます。

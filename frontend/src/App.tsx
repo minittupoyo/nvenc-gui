@@ -16,9 +16,10 @@ import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { ConfirmDialog, Icon } from './ui'
 import { FolderDialog } from './folder'
+import { RangeEditor } from './range-editor'
 import type { FolderPlan } from './folder'
 import type { ConfirmState } from './ui'
-import { baseName, channelLabel, fmtDur, fmtSize, parseTime, summarize } from './util'
+import { baseName, channelLabel, fmtDur, fmtSize, fmtTime, parseTime, summarize } from './util'
 
 type View = 'main' | 'queue' | 'log'
 
@@ -58,6 +59,7 @@ export default function App() {
   const [err, setErr] = useState('')
   const [saving, setSaving] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [rangeOpen, setRangeOpen] = useState(false)
   const [folderDir, setFolderDir] = useState<string | null>(null)
   const [confirmState, setConfirm] = useState<ConfirmState | null>(null)
   const [recent, setRecent] = useState<string[]>(() => JSON.parse(localStorage.getItem('recent') ?? '[]'))
@@ -90,8 +92,14 @@ export default function App() {
 
   const fullOptions = useMemo(() => {
     if (!o) return null
-    return { ...o, start: parseTime(rangeStart), end: parseTime(rangeEnd) } as Options
-  }, [o, rangeStart, rangeEnd])
+    const start = parseTime(rangeStart)
+    const end = parseTime(rangeEnd)
+    // フレーム単位で切り出す(キーフレーム丸めを避ける)。終了フレームは含める
+    const fps = src?.fps ?? 0
+    const trimStart = fps > 0 ? Math.round(start * fps) : 0
+    const trimEnd = fps > 0 && end > 0 ? Math.max(Math.round(end * fps) - 1, trimStart) : 0
+    return { ...o, start, end, trimStart, trimEnd } as Options
+  }, [o, rangeStart, rangeEnd, src])
 
   useEffect(() => {
     if (!src || !output || !fullOptions) return setCmd('')
@@ -160,7 +168,7 @@ export default function App() {
             continue
           }
           const m = await api.ProbeFile(p)
-          const opt = { ...adapt(clone(base), m), start: 0, end: 0 } as Options
+          const opt = { ...adapt(clone(base), m), start: 0, end: 0, trimStart: 0, trimEnd: 0 } as Options
           if (plan?.allAudio && base.audio.length) opt.audio = m.audio.map((t) => ({ ...base.audio[0], track: t.index }))
           if (plan?.allSubs) opt.subCopy = m.subs.map((t) => t.index)
           await api.AddJob(m.path, out || (await api.SuggestOutput(m.path, opt.container)), plan?.presetName ?? preset?.name ?? 'カスタム', summarize(opt), opt)
@@ -350,9 +358,10 @@ export default function App() {
                   </div>
                 </SrcLine>
                 <SrcLine label="範囲">
-                  <Input className="w-24" value={rangeStart} placeholder="0:00:00" onChange={(e) => setRangeStart(e.target.value)} />
+                  <Input className="w-28 font-mono" value={rangeStart} placeholder="0:00:00" onChange={(e) => setRangeStart(e.target.value)} />
                   <span>～</span>
-                  <Input className="w-24" value={rangeEnd} placeholder={src.duration ? fmtDur(src.duration) : '最後まで'} onChange={(e) => setRangeEnd(e.target.value)} />
+                  <Input className="w-28 font-mono" value={rangeEnd} placeholder={src.duration ? fmtDur(src.duration) : '最後まで'} onChange={(e) => setRangeEnd(e.target.value)} />
+                  <Button variant="outline" onClick={() => setRangeOpen(true)}>エディタで指定...</Button>
                 </SrcLine>
                 <SrcLine label="プリセット">
                   <b className="font-semibold">{preset?.name}</b>
@@ -440,6 +449,17 @@ export default function App() {
 
       <Toaster position="bottom-right" offset={44} />
       {confirmState && <ConfirmDialog c={confirmState} />}
+      {rangeOpen && src && (
+        <RangeEditor
+          src={src}
+          start={parseTime(rangeStart)}
+          end={parseTime(rangeEnd)}
+          status={status}
+          onStatus={refreshStatus}
+          onClose={() => setRangeOpen(false)}
+          onApply={(s, e) => { setRangeStart(s > 0 ? fmtTime(s) : ''); setRangeEnd(e > 0 ? fmtTime(e) : ''); setRangeOpen(false) }}
+        />
+      )}
       {folderDir !== null && (
         <FolderDialog
           initialDir={folderDir}

@@ -183,6 +183,10 @@ export function SettingsDialog({ settings, status, presets, onClose, onSettings,
           </div>
 
           <Separator />
+          <h3 className="text-xs font-semibold">FFmpeg</h3>
+          <FFmpegInstall ffmpeg={status.ffmpeg} ffprobe={status.ffprobe} onDone={onStatus} />
+
+          <Separator />
           <h3 className="text-xs font-semibold">エンコード</h3>
           <Field orientation="horizontal">
             <FieldLabel className="w-24 flex-none! font-normal text-muted-foreground">既定のプリセット</FieldLabel>
@@ -219,5 +223,51 @@ export function SettingsDialog({ settings, status, presets, onClose, onSettings,
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+// 範囲エディタに必要なFFmpegの状態表示とダウンロード
+export function FFmpegInstall({ ffmpeg, ffprobe, onDone }: { ffmpeg: string; ffprobe: string; onDone: () => void }) {
+  const [rel, setRel] = useState<ReleaseInfo | null>(null)
+  const [dl, setDl] = useState<DownloadProgress | null>(null)
+  const busy = dl?.phase === 'download' || dl?.phase === 'extract'
+  const ok = !!ffmpeg && !!ffprobe
+
+  useEffect(() => {
+    if (!ok) api.LatestFFmpeg().then(setRel).catch(() => {})
+    return Events.On('download-ffmpeg', (e: any) => {
+      const p = e.data as DownloadProgress
+      setDl(p)
+      if (p.phase === 'done') onDone()
+    })
+  }, [])
+
+  const pct = dl && dl.total > 0 ? (dl.done / dl.total) * 100 : 0
+  return (
+    <div className="flex flex-col items-start gap-2">
+      {ok ? (
+        <div className="selectable break-all font-mono text-[11px] text-muted-foreground">{ffmpeg}</div>
+      ) : (
+        <>
+          <p className="text-muted-foreground">動画範囲エディタのプレビューと、再生時間・言語などのソース情報に、ffmpegとffprobeを使います。</p>
+          {busy ? (
+            <>
+              <Progress value={pct} className="w-full" />
+              <div className="text-muted-foreground">{dl!.phase === 'download' ? 'ダウンロード中' : '展開中'} {fmtSize(dl!.done)} / {fmtSize(dl!.total)}</div>
+              <Button variant="outline" onClick={() => api.CancelFFmpegDownload()}>キャンセル</Button>
+            </>
+          ) : (
+            <>
+              <Button disabled={!rel} onClick={() => { setDl({ phase: 'download', done: 0, total: rel!.size, error: '', path: '' } as DownloadProgress); api.DownloadFFmpeg().catch(() => {}) }}>
+                {!rel ? <Spinner data-icon="inline-start" /> : <Icon name="download" data-icon="inline-start" />}
+                FFmpegをダウンロード{rel && ` (${fmtSize(rel.size)})`}
+              </Button>
+              {dl?.phase === 'error' && <div className="text-destructive">{dl.error}</div>}
+              <p className="text-xs text-muted-foreground">BtbN/FFmpeg-Builds (LGPL版) をアプリのデータフォルダに展開します。PATH上や、NVEncCと同じフォルダにあるものも使えます。</p>
+            </>
+          )}
+        </>
+      )}
+    </div>
   )
 }

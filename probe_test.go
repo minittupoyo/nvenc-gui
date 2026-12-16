@@ -13,7 +13,7 @@ func TestProbeAndExtract(t *testing.T) {
 		t.Skip("env not set")
 	}
 	ctx := context.Background()
-	if ff := findFFprobe(exe); ff != "" {
+	if ff := (&App{st: &store{dir: t.TempDir()}}).findTool("ffprobe", exe); ff != "" {
 		m, err := probeFFprobe(ctx, ff, sample)
 		if err != nil || m.Width != 1280 || len(m.Audio) != 2 || m.Duration < 19 {
 			t.Fatalf("ffprobe: %+v %v", m, err)
@@ -28,7 +28,7 @@ func TestProbeAndExtract(t *testing.T) {
 		return
 	}
 	dst := t.TempDir()
-	if err := extract7z(ctx, archive, dst); err != nil {
+	if err := extract7z(ctx, archive, dst, func(DownloadProgress) {}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dst, exeName())); err != nil {

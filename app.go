@@ -45,6 +45,7 @@ type NVEncStatus struct {
 	Codecs  []string `json:"codecs"`
 	GPU     string   `json:"gpu"`
 	FFprobe string   `json:"ffprobe"`
+	FFmpeg  string   `json:"ffmpeg"`
 	Error   string   `json:"error"`
 }
 
@@ -68,6 +69,7 @@ type App struct {
 	wake    chan struct{}
 
 	dlCancel context.CancelFunc
+	ffCancel context.CancelFunc
 }
 
 func NewApp() *App { return &App{st: newStore(), nextID: 1, wake: make(chan struct{}, 1)} }
@@ -83,6 +85,7 @@ func init() {
 	application.RegisterEvent[[]Job]("queue")
 	application.RegisterEvent[string]("log")
 	application.RegisterEvent[DownloadProgress]("download")
+	application.RegisterEvent[DownloadProgress]("download-ffmpeg")
 }
 
 func (a *App) emitQueue() {
@@ -148,7 +151,7 @@ func (a *App) locateNVEnc() string {
 
 func (a *App) Status() NVEncStatus {
 	p := a.locateNVEnc()
-	st := NVEncStatus{Path: p, FFprobe: findFFprobe(p), Codecs: []string{}}
+	st := NVEncStatus{Path: p, FFprobe: a.findTool("ffprobe", p), FFmpeg: a.findTool("ffmpeg", p), Codecs: []string{}}
 	if p == "" {
 		return st
 	}
@@ -244,10 +247,10 @@ func (a *App) DownloadNVEnc() error {
 	}
 	archive := filepath.Join(a.st.toolsDir(), rel.Asset)
 	defer os.Remove(archive)
-	if err := downloadFile(ctx, rel.URL, archive, rel.Size); err != nil {
+	if err := downloadFile(ctx, rel.URL, archive, rel.Size, emitDownload); err != nil {
 		return fail(err)
 	}
-	if err := extract7z(ctx, archive, dir); err != nil {
+	if err := extract7z(ctx, archive, dir, emitDownload); err != nil {
 		_ = os.RemoveAll(dir)
 		return fail(err)
 	}
@@ -285,7 +288,7 @@ func (a *App) ProbeFile(path string) (*MediaInfo, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	nv := a.locateNVEnc()
-	if ff := findFFprobe(nv); ff != "" {
+	if ff := a.findTool("ffprobe", nv); ff != "" {
 		if m, err := probeFFprobe(ctx, ff, path); err == nil {
 			return m, nil
 		}

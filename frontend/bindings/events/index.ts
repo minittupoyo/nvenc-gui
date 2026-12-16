@@ -19,6 +19,11 @@ export const CloseRequested = "close-requested";
 export const Download = "download";
 
 /**
+ * Name of the custom event "download-ffmpeg".
+ */
+export const DownloadFfmpeg = "download-ffmpeg";
+
+/**
  * Name of the custom event "files-dropped".
  */
 export const FilesDropped = "files-dropped";

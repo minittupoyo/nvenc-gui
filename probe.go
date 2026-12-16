@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -42,23 +41,6 @@ type MediaInfo struct {
 	Subs       []StreamInfo `json:"subs"`
 	Chapters   int          `json:"chapters"`
 	Probe      string       `json:"probe"` // ffprobe or nvencc
-}
-
-func findFFprobe(nvencc string) string {
-	name := "ffprobe"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	if nvencc != "" {
-		p := filepath.Join(filepath.Dir(nvencc), name)
-		if _, err := os.Stat(p); err == nil {
-			return p
-		}
-	}
-	if p, err := exec.LookPath("ffprobe"); err == nil {
-		return p
-	}
-	return ""
 }
 
 type ffStream struct {
