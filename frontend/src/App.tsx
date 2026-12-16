@@ -130,6 +130,14 @@ export default function App() {
     patch({ o: no, presetId: p.id, modified: false, ...(output ? { output: setExt(output, no.container) } : {}) })
   }
 
+  const applyToAll = () => {
+    setEntries((l) => l.map((x) => {
+      const no = adapt(clone(o), x.src)
+      return { ...x, o: no, presetId, modified, output: x.output ? setExt(x.output, no.container) : x.output }
+    }))
+    toast(`${entries.length}件に設定を適用しました`)
+  }
+
   const toast = (text: string, action?: { label: string; run: () => void }) =>
     sonner(text, { action: action && { label: action.label, onClick: action.run } })
 
@@ -391,7 +399,7 @@ export default function App() {
                 {entries.length > 1 && (
                   <SrcLine label="ファイル">
                     <Choice className="min-w-0 flex-1" value={String(sel)} onChange={(v) => setSel(+v)} options={entries.map((x, i): [string, string] => [String(i), `${i + 1}. ${x.src.name}`])} />
-                    <span className="text-muted-foreground">{entries.length}件を読み込み中。設定はファイルごとに保持されます</span>
+                    <Button variant="outline" onClick={applyToAll} title="表示中のファイルのプリセットと設定を、読み込み中の全ファイルに適用します">全ファイルに適用</Button>
                   </SrcLine>
                 )}
                 <SrcLine label="ソース" top>
