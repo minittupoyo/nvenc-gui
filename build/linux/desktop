@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=My Product
+Comment=A nvenc-gui application
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/nvenc-gui.exe %u
+Terminal=false
+Type=Application
+Icon=nvenc-gui.exe
+Categories=Utility;
+StartupWMClass=nvenc-gui.exe
+
+ 
