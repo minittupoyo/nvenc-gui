@@ -110,8 +110,8 @@ export function OpenFile(path: string): $CancellablePromise<void> {
     return $Call.ByID(1958968983, path);
 }
 
-export function OpenSource(): $CancellablePromise<$models.MediaInfo | null> {
-    return $Call.ByID(3190475820);
+export function OpenSources(): $CancellablePromise<string[] | null> {
+    return $Call.ByID(3160390029);
 }
 
 export function ProbeFile(path: string): $CancellablePromise<$models.MediaInfo | null> {

@@ -274,14 +274,10 @@ func (a *App) CancelDownload() {
 
 // ---- ソース・出力 ----
 
-func (a *App) OpenSource() (*MediaInfo, error) {
-	p, err := application.Get().Dialog.OpenFile().SetTitle("ソースを開く").
+func (a *App) OpenSources() ([]string, error) {
+	return application.Get().Dialog.OpenFile().SetTitle("ソースを開く").
 		AddFilter("動画ファイル", "*.mkv;*.mp4;*.mov;*.avi;*.ts;*.m2ts;*.mts;*.webm;*.wmv;*.flv;*.mpg;*.mpeg;*.vob;*.m4v;*.y4m").
-		AddFilter("すべてのファイル", "*.*").PromptForSingleSelection()
-	if err != nil || p == "" {
-		return nil, err
-	}
-	return a.ProbeFile(p)
+		AddFilter("すべてのファイル", "*.*").PromptForMultipleSelection()
 }
 
 func (a *App) ProbeFile(path string) (*MediaInfo, error) {

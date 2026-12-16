@@ -163,8 +163,8 @@ export default function App() {
       const opt = adapt(clone(base.o), m)
       list.push({ src: m, o: opt, presetId: base.presetId, modified: base.modified, rangeStart: '', rangeEnd: '', output: await api.SuggestOutput(m.path, specOf(opt, presetName(base.presetId))), outputCustom: false })
     }
-    setEntries(list)
-    setSel(0)
+    setEntries((l) => [...l, ...list])
+    setSel(entries.length)
     setView('main')
     const r = [...ms.map((m) => m.path), ...recent.filter((p) => !ms.some((m) => m.path === p))].slice(0, 6)
     setRecent(r)
@@ -194,11 +194,20 @@ export default function App() {
     }
   }
 
-  const openSource = () => guard(async () => {
-    const m = await api.OpenSource()
-    if (m) await loadSources([m])
+  const openPaths = (paths: string[]) => guard(async () => {
+    const known = (p: string) => entries.findIndex((x) => x.src.path.toLowerCase() === p.toLowerCase())
+    const fresh = [...new Set(paths)].filter((p) => known(p) < 0)
+    if (!fresh.length && paths.length) setSel(known(paths[0]))
+    await loadSources(await probeAll(fresh))
   })
-  const openPaths = (paths: string[]) => guard(async () => loadSources(await probeAll(paths)))
+  const openSource = () => guard(async () => {
+    const ps = await api.OpenSources()
+    if (ps?.length) await openPaths(ps)
+  })
+  const removeCurrent = () => {
+    setEntries((l) => l.filter((_, i) => i !== sel))
+    setSel((i) => Math.max(0, Math.min(i, entries.length - 2)))
+  }
   const openPath = (p: string) => openPaths([p])
 
   const batchAdd = (paths: string[], outputFor?: (p: string) => Promise<string>, plan?: Pick<FolderPlan, 'options' | 'presetName' | 'allAudio' | 'allSubs'>) =>
@@ -357,7 +366,7 @@ export default function App() {
   return (
     <div className="flex h-full flex-col bg-background text-xs/relaxed" data-file-drop-target>
       <header className="flex items-center gap-1.5 border-b bg-card px-3 py-2">
-        <Button variant="outline" size="lg" onClick={openSource} disabled={busy} title="Ctrl+O"><Icon name="open" data-icon="inline-start" /> ソースを開く</Button>
+        <Button variant="outline" size="lg" onClick={openSource} disabled={busy} title="Ctrl+O"><Icon name="open" data-icon="inline-start" /> {src ? 'ソースを追加' : 'ソースを開く'}</Button>
         <Button variant="outline" size="lg" onClick={openFolder} disabled={busy || !status.found}><Icon name="folder" data-icon="inline-start" /> フォルダを追加</Button>
         <Separator orientation="vertical" className="mx-1 h-5" />
         <div className="flex">
@@ -410,10 +419,11 @@ export default function App() {
           {view === 'main' && src && (
             <>
               <section className="flex flex-col gap-1.5 border-b pb-3">
-                {entries.length > 1 && (
+                {src && (
                   <SrcLine label="ファイル">
                     <Choice className="min-w-0 flex-1" value={String(sel)} onChange={(v) => setSel(+v)} options={entries.map((x, i): [string, string] => [String(i), `${i + 1}. ${x.src.name}`])} />
-                    <Button variant="outline" onClick={applyToAll} title="表示中のファイルのプリセットと設定を、読み込み中の全ファイルに適用します">全ファイルに適用</Button>
+                    {entries.length > 1 && <Button variant="outline" onClick={applyToAll} title="表示中のファイルのプリセットと設定を、読み込み中の全ファイルに適用します">全ファイルに適用</Button>}
+                    <Button variant="outline" onClick={removeCurrent} title="表示中のファイルを一覧から外します">外す</Button>
                   </SrcLine>
                 )}
                 <SrcLine label="ソース" top>
