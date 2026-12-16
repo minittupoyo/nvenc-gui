@@ -61,6 +61,7 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [outputCustom, setOutputCustom] = useState(false)
   const [rangeOpen, setRangeOpen] = useState(false)
+  const [dropFiles, setDropFiles] = useState<string[] | null>(null)
   const [folderDir, setFolderDir] = useState<string | null>(null)
   const [confirmState, setConfirm] = useState<ConfirmState | null>(null)
   const [recent, setRecent] = useState<string[]>(() => JSON.parse(localStorage.getItem('recent') ?? '[]'))
@@ -190,7 +191,7 @@ export default function App() {
   const handleDrop = async (files: string[]) => {
     const dir = (await Promise.all(files.map(async (f) => ((await api.IsDir(f)) ? f : '')))).find(Boolean)
     if (dir) setFolderDir(dir)
-    else if (files.length > 1) batchAdd(files)
+    else if (files.length > 1) setDropFiles(files)
     else if (files.length === 1) openPath(files[0])
   }
 
@@ -466,17 +467,18 @@ export default function App() {
           onApply={(s, e) => { setRangeStart(s > 0 ? fmtTime(s) : ''); setRangeEnd(e > 0 ? fmtTime(e) : ''); setRangeOpen(false) }}
         />
       )}
-      {folderDir !== null && (
+      {(folderDir !== null || dropFiles) && (
         <FolderDialog
-          initialDir={folderDir}
+          initialFiles={dropFiles ?? undefined}
+          initialDir={folderDir ?? ''}
           defaultOutDir={settings.outputDir}
           baseOptions={o}
           presets={presets}
           presetId={presetId}
           modified={modified}
           status={status}
-          onClose={() => setFolderDir(null)}
-          onAdd={(p: FolderPlan) => { setFolderDir(null); batchAdd(p.files, p.outputFor, p) }}
+          onClose={() => { setFolderDir(null); setDropFiles(null) }}
+          onAdd={(p: FolderPlan) => { setFolderDir(null); setDropFiles(null); batchAdd(p.files, p.outputFor, p) }}
         />
       )}
       {showSettings && (

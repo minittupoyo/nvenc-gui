@@ -11,7 +11,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { AudioTab, DimensionsTab, FiltersTab, SummaryTab, VideoTab } from './tabs'
 import { Check, Choice, Row } from './ui'
-import { fmtSize } from './util'
+import { baseName, fmtSize } from './util'
 
 export interface FolderPlan {
   files: string[]
@@ -25,7 +25,8 @@ export interface FolderPlan {
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v))
 const SUB_TABS: [string, string][] = [['summary', 'サマリー'], ['dimensions', '寸法'], ['filters', 'フィルター'], ['video', 'ビデオ'], ['audio', '音声'], ['subtitles', '字幕']]
 
-export function FolderDialog({ initialDir, defaultOutDir, baseOptions, presets, presetId: initialPresetId, modified, status, onClose, onAdd }: {
+export function FolderDialog({ initialFiles, initialDir, defaultOutDir, baseOptions, presets, presetId: initialPresetId, modified, status, onClose, onAdd }: {
+  initialFiles?: string[]
   initialDir: string
   defaultOutDir: string
   baseOptions: Options
@@ -56,9 +57,16 @@ export function FolderDialog({ initialDir, defaultOutDir, baseOptions, presets, 
   const [scanning, setScanning] = useState(false)
   const [error, setError] = useState('')
 
+  const listMode = !!initialFiles
   const effOut = dest === 'custom' ? outDir : ''
 
   useEffect(() => {
+    if (initialFiles) {
+      const f = initialFiles.map((p) => ({ path: p, rel: baseName(p), size: 0 }) as FolderFile)
+      setFiles(f)
+      setPicked(new Set(f.map((x) => x.path)))
+      return
+    }
     if (!root) return
     let cancelled = false
     setScanning(true)
@@ -90,7 +98,7 @@ export function FolderDialog({ initialDir, defaultOutDir, baseOptions, presets, 
   const add = () =>
     onAdd({
       files: chosen.map((f) => f.path),
-      outputFor: (input) => api.FolderOutput(input, root, effOut, keep && recursive, container, skip),
+      outputFor: (input) => api.FolderOutput(input, listMode ? input.replace(/[\\/][^\\/]*$/, '') : root, effOut, !listMode && keep && recursive, container, skip),
       options: opts,
       presetName: (preset?.name ?? 'カスタム') + (dirty ? ' (変更あり)' : ''),
       allAudio,
@@ -101,8 +109,8 @@ export function FolderDialog({ initialDir, defaultOutDir, baseOptions, presets, 
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>フォルダを追加</DialogTitle>
-          <DialogDescription>フォルダ内の動画を、「エンコード設定」の内容でキューに追加します。設定は、メイン画面の現在の内容から始まります。</DialogDescription>
+          <DialogTitle>{listMode ? 'ファイルを追加' : 'フォルダを追加'}</DialogTitle>
+          <DialogDescription>{listMode ? '選択した動画' : 'フォルダ内の動画'}を、「エンコード設定」の内容でキューに追加します。設定は、メイン画面の現在の内容から始まります。</DialogDescription>
         </DialogHeader>
 
         <Tabs defaultValue="files" className="gap-3">
@@ -112,13 +120,17 @@ export function FolderDialog({ initialDir, defaultOutDir, baseOptions, presets, 
           </TabsList>
           <TabsContent value="files" className="h-[430px]">
         <FieldGroup className="gap-3">
-          <Row label="フォルダ">
-            <Input readOnly value={root} placeholder="フォルダを選択" className="flex-1 font-mono" />
-            <Button variant="outline" onClick={() => browse('動画フォルダを選択', setRoot)}>参照...</Button>
-          </Row>
-          <Row label="対象">
-            <Check checked={recursive} onChange={setRecursive} label="サブフォルダを含める" />
-          </Row>
+          {!listMode && (
+            <>
+              <Row label="フォルダ">
+                <Input readOnly value={root} placeholder="フォルダを選択" className="flex-1 font-mono" />
+                <Button variant="outline" onClick={() => browse('動画フォルダを選択', setRoot)}>参照...</Button>
+              </Row>
+              <Row label="対象">
+                <Check checked={recursive} onChange={setRecursive} label="サブフォルダを含める" />
+              </Row>
+            </>
+          )}
           <Row label="保存先">
             <Choice value={dest} onChange={(v) => setDest(v as 'same' | 'custom')} options={[['same', 'ソースと同じ場所'], ['custom', '指定フォルダ']]} />
             {dest === 'custom' && (
@@ -129,7 +141,7 @@ export function FolderDialog({ initialDir, defaultOutDir, baseOptions, presets, 
             )}
           </Row>
           <Row label="オプション">
-            <Check checked={keep} onChange={setKeep} disabled={dest !== 'custom' || !recursive} label="フォルダ構造を維持" />
+            {!listMode && <Check checked={keep} onChange={setKeep} disabled={dest !== 'custom' || !recursive} label="フォルダ構造を維持" />}
             <Check checked={skip} onChange={setSkip} label="同名の出力があるファイルはスキップ" />
           </Row>
 
@@ -143,14 +155,14 @@ export function FolderDialog({ initialDir, defaultOutDir, baseOptions, presets, 
             </div>
             <ScrollArea className="h-52 rounded-md border">
               {error && <p className="p-3 text-destructive">{error}</p>}
-              {!error && !scanning && root && files.length === 0 && <p className="p-3 text-muted-foreground">動画ファイルが見つかりません。</p>}
-              {!root && <p className="p-3 text-muted-foreground">フォルダを選択してください。</p>}
+              {!error && !scanning && root && !listMode && files.length === 0 && <p className="p-3 text-muted-foreground">動画ファイルが見つかりません。</p>}
+              {!root && !listMode && <p className="p-3 text-muted-foreground">フォルダを選択してください。</p>}
               <ul>
                 {files.map((f) => (
                   <li key={f.path} className="flex items-center gap-2 border-b px-2 py-1 last:border-b-0">
                     <Checkbox checked={picked.has(f.path)} onCheckedChange={() => toggle(f.path)} aria-label={f.rel} />
                     <span className="min-w-0 flex-1 truncate" title={f.path}>{f.rel}</span>
-                    <span className="text-muted-foreground">{fmtSize(f.size)}</span>
+                    {f.size > 0 && <span className="text-muted-foreground">{fmtSize(f.size)}</span>}
                   </li>
                 ))}
               </ul>
