@@ -23,8 +23,18 @@ jobs:
       - name: Install Wails CLI
         shell: bash
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)
-      - name: Build
-        run: wails3 build
+      - name: Install NSIS
+        shell: bash
+        run: |
+          choco install nsis -y --no-progress
+          echo "C:\Program Files (x86)\NSIS" >> "$GITHUB_PATH"
+      - name: Set version
+        shell: bash
+        run: |
+          sed -i "s/^\(  version: \)\"[^\"]*\"/\1\"${GITHUB_REF_NAME#v}\"/" build/config.yml
+          wails3 task common:update:build-assets
+      - name: Build installer
+        run: wails3 package INSTALL_SCOPE=user
       - name: Package
         shell: bash
         run: |
@@ -32,11 +42,13 @@ jobs:
           mkdir "$name"
           cp bin/nvenc-gui.exe README.md "$name"/
           powershell -NoProfile -Command "Compress-Archive -Path '$name' -DestinationPath '$name.zip'"
-          sha256sum "$name.zip" > "$name.zip.sha256"
-          echo "ASSET=$name.zip" >> "$GITHUB_ENV"
+          cp bin/nvenc-gui-amd64-installer.exe "$name-setup.exe"
+          sha256sum "$name.zip" "$name-setup.exe" > SHA256SUMS.txt
+          echo "ASSET=$name" >> "$GITHUB_ENV"
       - uses: softprops/action-gh-release@v3
         with:
           files: |
-            ${{ env.ASSET }}
-            ${{ env.ASSET }}.sha256
+            ${{ env.ASSET }}.zip
+            ${{ env.ASSET }}-setup.exe
+            SHA256SUMS.txt
           generate_release_notes: true
