@@ -1,7 +1,7 @@
 import React from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
-  Add01Icon, Cancel01Icon, ComputerTerminal01Icon, Delete02Icon, Download04Icon, FloppyDiskIcon,
+  Add01Icon, ArrowDown01Icon, Cancel01Icon, ComputerTerminal01Icon, Delete02Icon, Download04Icon, FloppyDiskIcon,
   Folder01Icon, FolderOpenIcon, PinIcon, LeftToRightListBulletIcon, PlayIcon, RefreshIcon, Settings02Icon, StopIcon,
 } from '@hugeicons/core-free-icons'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
 const ICONS = {
   open: FolderOpenIcon, plus: Add01Icon, play: PlayIcon, stop: StopIcon, list: LeftToRightListBulletIcon,
   log: ComputerTerminal01Icon, settings: Settings02Icon, download: Download04Icon, trash: Delete02Icon,
-  retry: RefreshIcon, pin: PinIcon, x: Cancel01Icon, folder: Folder01Icon, save: FloppyDiskIcon,
+  retry: RefreshIcon, pin: PinIcon, x: Cancel01Icon, folder: Folder01Icon, save: FloppyDiskIcon, down: ArrowDown01Icon,
 }
 export type IconName = keyof typeof ICONS
 

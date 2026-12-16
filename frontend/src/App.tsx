@@ -5,7 +5,7 @@ import type { Job, MediaInfo, NVEncStatus, Options, Preset, Settings } from '../
 import { AudioTab, DimensionsTab, FiltersTab, SubtitlesTab, SummaryTab, VideoTab } from './tabs'
 import { LogView, QueueView, SettingsDialog } from './views'
 import { toast as sonner } from 'sonner'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -13,8 +13,9 @@ import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Toaster } from '@/components/ui/sonner'
 import { Badge } from '@/components/ui/badge'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { ConfirmDialog, Icon } from './ui'
+import { Choice, ConfirmDialog, Icon } from './ui'
 import { FolderDialog } from './folder'
 import { RangeEditor } from './range-editor'
 import type { FolderPlan } from './folder'
@@ -25,6 +26,9 @@ type View = 'main' | 'queue' | 'log'
 
 const emptyStatus = { found: false, path: '', version: '', codecs: [], gpu: '', ffprobe: '', error: '' } as NVEncStatus
 const emptySettings = { nvencPath: '', outputDir: '', autoNameFormat: '', defaultPreset: '', clearFinished: false, preventOverride: true, maxParallel: 1 } as Settings
+
+type Tmpl = { o: Options; presetId: string; modified: boolean }
+type Entry = Tmpl & { src: MediaInfo; rangeStart: string; rangeEnd: string; output: string; outputCustom: boolean }
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v))
 const setExt = (p: string, ext: string) => p.replace(/\.[^.\\/]+$/, '') + '.' + ext
@@ -37,6 +41,16 @@ function adapt(o: Options, src: MediaInfo | null): Options {
   return { ...o, audio, subCopy: o.subCopy.filter((i) => i <= src.subs.length), subBurn: o.subBurn <= src.subs.length ? o.subBurn : 0 }
 }
 
+// フレーム単位で切り出す(キーフレーム丸めを避ける)。終了フレームは含める
+function fullOf(x: Entry): Options {
+  const start = parseTime(x.rangeStart)
+  const end = parseTime(x.rangeEnd)
+  const fps = x.src.fps
+  const trimStart = fps > 0 ? Math.round(start * fps) : 0
+  const trimEnd = fps > 0 && end > 0 ? Math.max(Math.round(end * fps) - 1, trimStart) : 0
+  return { ...x.o, start, end, trimStart, trimEnd } as Options
+}
+
 export default function App() {
   const [view, setView] = useState<View>('main')
   const [settings, setSettings] = useState(emptySettings)
@@ -47,28 +61,32 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false)
   const [ready, setReady] = useState(false)
 
-  const [src, setSrc] = useState<MediaInfo | null>(null)
-  const [output, setOutput] = useState('')
-  const [o, setO] = useState<Options | null>(null)
-  const [presetId, setPresetId] = useState('')
-  const [modified, setModified] = useState(false)
+  const [entries, setEntries] = useState<Entry[]>([])
+  const [sel, setSel] = useState(0)
+  const [tmpl, setTmpl] = useState<Tmpl | null>(null)
   const [tab, setTab] = useState('summary')
-  const [rangeStart, setRangeStart] = useState('')
-  const [rangeEnd, setRangeEnd] = useState('')
   const [cmd, setCmd] = useState('')
   const [err, setErr] = useState('')
   const [saving, setSaving] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [outputCustom, setOutputCustom] = useState(false)
   const [rangeOpen, setRangeOpen] = useState(false)
-  const [dropFiles, setDropFiles] = useState<string[] | null>(null)
   const [folderDir, setFolderDir] = useState<string | null>(null)
   const [confirmState, setConfirm] = useState<ConfirmState | null>(null)
   const [recent, setRecent] = useState<string[]>(() => JSON.parse(localStorage.getItem('recent') ?? '[]'))
   const prevStatus = useRef<Record<number, string>>({})
   const live = useRef<any>({})
 
+  const ent = entries[sel] as Entry | undefined
+  const src = ent?.src ?? null
+  const { o, presetId, modified } = ent ?? tmpl ?? ({} as Tmpl)
+  const { rangeStart = '', rangeEnd = '', output = '' } = ent ?? {}
   const preset = presets.find((p) => p.id === presetId)
+
+  const patch = (p: Partial<Entry>) => {
+    setEntries((l) => l.map((x, i) => (i === sel ? { ...x, ...p } : x)))
+    if ('o' in p || 'presetId' in p || 'modified' in p) setTmpl((t) => t && { o: p.o ?? t.o, presetId: p.presetId ?? t.presetId, modified: p.modified ?? t.modified })
+  }
+  const patchOutput = (output: string, outputCustom: boolean) => patch({ output, outputCustom })
 
   const refreshStatus = useCallback(async () => setStatus(await api.Status()), [])
 
@@ -80,8 +98,7 @@ export default function App() {
       setJobs(s.jobs)
       setRunning(s.running)
       const p = s.presets.find((x) => x.id === s.settings.defaultPreset) ?? s.presets[0]
-      setPresetId(p.id)
-      setO(clone(p.options))
+      setTmpl({ o: clone(p.options), presetId: p.id, modified: false })
       setReady(true)
       if (!s.status.found) setShowSettings(true)
     })
@@ -92,16 +109,7 @@ export default function App() {
     return () => offs.forEach((f) => f())
   }, [])
 
-  const fullOptions = useMemo(() => {
-    if (!o) return null
-    const start = parseTime(rangeStart)
-    const end = parseTime(rangeEnd)
-    // フレーム単位で切り出す(キーフレーム丸めを避ける)。終了フレームは含める
-    const fps = src?.fps ?? 0
-    const trimStart = fps > 0 ? Math.round(start * fps) : 0
-    const trimEnd = fps > 0 && end > 0 ? Math.max(Math.round(end * fps) - 1, trimStart) : 0
-    return { ...o, start, end, trimStart, trimEnd } as Options
-  }, [o, rangeStart, rangeEnd, src])
+  const fullOptions = useMemo(() => (ent ? fullOf(ent) : null), [ent])
 
   useEffect(() => {
     if (!src || !output || !fullOptions) return setCmd('')
@@ -114,34 +122,43 @@ export default function App() {
     new Promise<boolean>((resolve) => setConfirm({ ...c, resolve: (v) => { setConfirm(null); resolve(v) } }))
 
   const set = (p: Partial<Options>) => {
-    setO((cur) => (cur ? { ...cur, ...p } : cur))
-    setModified(true)
-    if (p.container) setOutput((out) => (out ? setExt(out, p.container!) : out))
+    patch({ o: { ...o, ...p }, modified: true, ...(p.container && output ? { output: setExt(output, p.container) } : {}) })
   }
 
   const applyPreset = (p: Preset) => {
     const no = adapt(clone(p.options), src)
-    setPresetId(p.id)
-    setO(no)
-    setModified(false)
-    setOutput((out) => (out ? setExt(out, no.container) : out))
+    patch({ o: no, presetId: p.id, modified: false, ...(output ? { output: setExt(output, no.container) } : {}) })
   }
 
   const toast = (text: string, action?: { label: string; run: () => void }) =>
     sonner(text, { action: action && { label: action.label, onClick: action.run } })
 
-  const loadSource = async (m: MediaInfo | null) => {
-    if (!m) return
-    setSrc(m)
-    setRangeStart('')
-    setRangeEnd('')
-    setO((cur) => (cur ? adapt(cur, m) : cur))
-    setOutput(await api.SuggestOutput(m.path, o!.container))
-    setOutputCustom(false)
+  const loadSources = async (ms: MediaInfo[]) => {
+    if (!ms.length) return
+    const base = ent ?? tmpl!
+    const list: Entry[] = []
+    for (const m of ms) {
+      const opt = adapt(clone(base.o), m)
+      list.push({ src: m, o: opt, presetId: base.presetId, modified: base.modified, rangeStart: '', rangeEnd: '', output: await api.SuggestOutput(m.path, opt.container), outputCustom: false })
+    }
+    setEntries(list)
+    setSel(0)
     setView('main')
-    const r = [m.path, ...recent.filter((p) => p !== m.path)].slice(0, 6)
+    const r = [...ms.map((m) => m.path), ...recent.filter((p) => !ms.some((m) => m.path === p))].slice(0, 6)
     setRecent(r)
     localStorage.setItem('recent', JSON.stringify(r))
+  }
+
+  const probeAll = async (paths: string[]) => {
+    const ms: MediaInfo[] = []
+    for (const p of paths) {
+      try {
+        ms.push(await api.ProbeFile(p))
+      } catch (x) {
+        fail(`${baseName(p)}: ${(x as any)?.message ?? x}`)
+      }
+    }
+    return ms
   }
 
   const guard = async (f: () => Promise<void>) => {
@@ -155,14 +172,18 @@ export default function App() {
     }
   }
 
-  const openSource = () => guard(async () => loadSource(await api.OpenSource()))
-  const openPath = (p: string) => guard(async () => loadSource(await api.ProbeFile(p)))
+  const openSource = () => guard(async () => {
+    const m = await api.OpenSource()
+    if (m) await loadSources([m])
+  })
+  const openPaths = (paths: string[]) => guard(async () => loadSources(await probeAll(paths)))
+  const openPath = (p: string) => openPaths([p])
 
   const batchAdd = (paths: string[], outputFor?: (p: string) => Promise<string>, plan?: Pick<FolderPlan, 'options' | 'presetName' | 'allAudio' | 'allSubs'>) =>
     guard(async () => {
       let n = 0
       let skipped = 0
-      const base = plan?.options ?? o!
+      const base = plan?.options ?? o
       for (const p of paths) {
         try {
           const out = outputFor ? await outputFor(p) : ''
@@ -191,40 +212,46 @@ export default function App() {
   const handleDrop = async (files: string[]) => {
     const dir = (await Promise.all(files.map(async (f) => ((await api.IsDir(f)) ? f : '')))).find(Boolean)
     if (dir) setFolderDir(dir)
-    else if (files.length > 1) setDropFiles(files)
-    else if (files.length === 1) openPath(files[0])
+    else if (files.length) openPaths(files)
   }
 
   const chooseOutput = async () => {
     const p = await api.ChooseOutput(output, o!.container).catch(fail)
     if (p) {
-      setOutput(p)
-      setOutputCustom(true)
+      patchOutput(p, true)
     }
   }
 
-  const addJob = async (quiet = false) => {
-    if (!src || !fullOptions) return false
-    if (await api.FileExists(output)) {
-      const ok = await confirm({ title: '上書きの確認', body: `${baseName(output)} は既に存在します。上書きしますか?`, ok: '上書きする', danger: true })
-      if (!ok) return false
+  const addJob = async (all = false, quiet = false) => {
+    const targets = all ? entries : ent ? [ent] : []
+    if (!targets.length) return false
+    const exist = (await Promise.all(targets.map((x) => api.FileExists(x.output)))).filter(Boolean).length
+    if (exist) {
+      const body = targets.length === 1 ? `${baseName(output)} は既に存在します。上書きしますか?` : `出力先に同名のファイルが${exist}件あります。上書きしますか?`
+      if (!(await confirm({ title: '上書きの確認', body, ok: '上書きする', danger: true }))) return false
     }
+    let n = 0
     try {
-      await api.AddJob(src.path, output, preset?.name ?? 'カスタム', summarize(fullOptions), fullOptions)
-      // 手動で決めた名前は保持し、自動の名前だけ次の候補に進める
-      if (!outputCustom) setOutput(await api.SuggestOutput(src.path, fullOptions.container))
-      if (!quiet) toast('キューに追加しました', { label: 'キューを表示', run: () => setView('queue') })
-      return true
-    } catch (e) {
-      fail(e)
-      return false
+      for (const x of targets) {
+        const opt = fullOf(x)
+        const out = x.output || (await api.SuggestOutput(x.src.path, opt.container))
+        await api.AddJob(x.src.path, out, presets.find((p) => p.id === x.presetId)?.name ?? 'カスタム', summarize(opt), opt)
+        n++
+      }
+    } catch (x) {
+      fail(x)
     }
+    // 手動で決めた名前は保持し、自動の名前だけ次の候補に進める
+    const next = await Promise.all(entries.map(async (x) => (targets.includes(x) && !x.outputCustom ? await api.SuggestOutput(x.src.path, x.o.container) : x.output)))
+    setEntries((l) => l.map((x, i) => ({ ...x, output: next[i] })))
+    if (n && !quiet) toast(n > 1 ? `${n}件をキューに追加しました` : 'キューに追加しました', { label: 'キューを表示', run: () => setView('queue') })
+    return n === targets.length
   }
 
   const start = async () => {
     setErr('')
     if (!jobs.some((j) => j.status === 'pending')) {
-      if (!(await addJob(true))) return
+      if (!(await addJob(false, true))) return
     }
     api.StartQueue().catch(fail)
   }
@@ -235,8 +262,7 @@ export default function App() {
       const id = overwrite && preset && !preset.builtin ? preset.id : ''
       const p = await api.SavePreset(id, name, 'Custom', o)
       setPresets((await api.Init()).presets)
-      setPresetId(p.id)
-      setModified(false)
+      patch({ presetId: p.id, modified: false })
       setSaving(null)
     } catch (e) {
       fail(e)
@@ -268,7 +294,7 @@ export default function App() {
       const mod = e.ctrlKey || e.metaKey
       if (e.key === 'Escape' && L.view !== 'main' && !L.showSettings) setView('main')
       else if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); L.openSource() }
-      else if (mod && e.key === 'Enter') { e.preventDefault(); if (e.shiftKey) L.addJob(); else if (!L.running && (L.canStart || L.hasPending)) L.start() }
+      else if (mod && e.key === 'Enter') { e.preventDefault(); if (e.shiftKey) L.addJob(e.altKey); else if (!L.running && (L.canStart || L.hasPending)) L.start() }
       else if (mod && e.key.toLowerCase() === 'j') { e.preventDefault(); setView((v) => (v === 'queue' ? 'main' : 'queue')) }
       else if (mod && e.key.toLowerCase() === 'l') { e.preventDefault(); setView((v) => (v === 'log' ? 'main' : 'log')) }
       else if (mod && e.key === ',') { e.preventDefault(); setShowSettings(true) }
@@ -286,7 +312,7 @@ export default function App() {
     }
   }, [jobs])
 
-  if (!ready || !o || !fullOptions) return null
+  if (!ready || !o) return null
 
   const tabProps = { o, set, src, status, cmd }
   const pending = jobs.filter((j) => j.status === 'pending' || j.status === 'running').length
@@ -312,7 +338,20 @@ export default function App() {
         <Button variant="outline" size="lg" onClick={openSource} disabled={busy} title="Ctrl+O"><Icon name="open" data-icon="inline-start" /> ソースを開く</Button>
         <Button variant="outline" size="lg" onClick={openFolder} disabled={busy || !status.found}><Icon name="folder" data-icon="inline-start" /> フォルダを追加</Button>
         <Separator orientation="vertical" className="mx-1 h-5" />
-        <Button variant="outline" size="lg" onClick={() => addJob()} disabled={!canAdd} title="Ctrl+Shift+Enter"><Icon name="plus" data-icon="inline-start" /> キューに追加</Button>
+        <div className="flex">
+          <Button variant="outline" size="lg" className="rounded-r-none border-r-0" onClick={() => addJob()} disabled={!canAdd} title="Ctrl+Shift+Enter"><Icon name="plus" data-icon="inline-start" /> キューに追加</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'rounded-l-none px-1.5')} aria-label="追加の方法" disabled={!canAdd}>
+              <Icon name="down" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-64">
+              <DropdownMenuGroup>
+                <DropdownMenuItem onClick={() => addJob()}>表示中のファイルを追加<DropdownMenuShortcut>Ctrl+Shift+Enter</DropdownMenuShortcut></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => addJob(true)} disabled={entries.length < 2}>すべて追加({entries.length}件)<DropdownMenuShortcut>Ctrl+Alt+Shift+Enter</DropdownMenuShortcut></DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
         {running ? (
           <Button variant="destructive" size="lg" onClick={() => api.StopQueue()}><Icon name="stop" data-icon="inline-start" /> 停止</Button>
         ) : (
@@ -349,6 +388,12 @@ export default function App() {
           {view === 'main' && src && (
             <>
               <section className="flex flex-col gap-1.5 border-b pb-3">
+                {entries.length > 1 && (
+                  <SrcLine label="ファイル">
+                    <Choice className="min-w-0 flex-1" value={String(sel)} onChange={(v) => setSel(+v)} options={entries.map((x, i): [string, string] => [String(i), `${i + 1}. ${x.src.name}`])} />
+                    <span className="text-muted-foreground">{entries.length}件を読み込み中。設定はファイルごとに保持されます</span>
+                  </SrcLine>
+                )}
                 <SrcLine label="ソース" top>
                   <div className="flex min-w-0 flex-col">
                     <b className="truncate text-[15px] font-semibold tracking-tight">{src.name}</b>
@@ -365,9 +410,9 @@ export default function App() {
                   </div>
                 </SrcLine>
                 <SrcLine label="範囲">
-                  <Input className="w-28 font-mono" value={rangeStart} placeholder="0:00:00" onChange={(e) => setRangeStart(e.target.value)} />
+                  <Input className="w-28 font-mono" value={rangeStart} placeholder="0:00:00" onChange={(ev) => patch({ rangeStart: ev.target.value })} />
                   <span>～</span>
-                  <Input className="w-28 font-mono" value={rangeEnd} placeholder={src.duration ? fmtDur(src.duration) : '最後まで'} onChange={(e) => setRangeEnd(e.target.value)} />
+                  <Input className="w-28 font-mono" value={rangeEnd} placeholder={src.duration ? fmtDur(src.duration) : '最後まで'} onChange={(ev) => patch({ rangeEnd: ev.target.value })} />
                   <Button variant="outline" onClick={() => setRangeOpen(true)}>エディタで指定...</Button>
                 </SrcLine>
                 <SrcLine label="プリセット">
@@ -380,7 +425,7 @@ export default function App() {
                   )}
                 </SrcLine>
                 <SrcLine label="保存先">
-                  <Input className="flex-1 font-mono" value={output} onChange={(e) => { setOutput(e.target.value); setOutputCustom(true) }} placeholder="ソースを開くと自動入力されます" />
+                  <Input className="flex-1 font-mono" value={output} onChange={(ev) => { patchOutput(ev.target.value, true) }} placeholder="ソースを開くと自動入力されます" />
                   <Button variant="outline" onClick={chooseOutput}>参照...</Button>
                 </SrcLine>
               </section>
@@ -464,21 +509,20 @@ export default function App() {
           status={status}
           onStatus={refreshStatus}
           onClose={() => setRangeOpen(false)}
-          onApply={(s, e) => { setRangeStart(s > 0 ? fmtTime(s) : ''); setRangeEnd(e > 0 ? fmtTime(e) : ''); setRangeOpen(false) }}
+          onApply={(a, b) => { patch({ rangeStart: a > 0 ? fmtTime(a) : '', rangeEnd: b > 0 ? fmtTime(b) : '' }); setRangeOpen(false) }}
         />
       )}
-      {(folderDir !== null || dropFiles) && (
+      {folderDir !== null && (
         <FolderDialog
-          initialFiles={dropFiles ?? undefined}
-          initialDir={folderDir ?? ''}
+          initialDir={folderDir}
           defaultOutDir={settings.outputDir}
           baseOptions={o}
           presets={presets}
           presetId={presetId}
           modified={modified}
           status={status}
-          onClose={() => { setFolderDir(null); setDropFiles(null) }}
-          onAdd={(p: FolderPlan) => { setFolderDir(null); setDropFiles(null); batchAdd(p.files, p.outputFor, p) }}
+          onClose={() => setFolderDir(null)}
+          onAdd={(p: FolderPlan) => { setFolderDir(null); batchAdd(p.files, p.outputFor, p) }}
         />
       )}
       {showSettings && (
@@ -504,7 +548,7 @@ function StartScreen({ recent, onOpen, onPick, disabled, found, onSettings }: {
     <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-9 pb-[6vh]">
       <div className="flex flex-col gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">動画をエンコード</h1>
-        <p className="text-sm text-balance text-muted-foreground">ファイルをここにドロップするか、ソースを開いてください。複数ファイルやフォルダをドロップすると、選択中のプリセットでまとめてキューに追加できます。</p>
+        <p className="text-sm text-balance text-muted-foreground">ファイルをここにドロップするか、ソースを開いてください。複数ファイルをドロップするとファイルごとに設定でき、フォルダをドロップするとまとめてキューに追加できます。</p>
         <div className="flex gap-2">
           <Button className="h-9 px-4 text-sm" onClick={onOpen} disabled={disabled}><Icon name="open" data-icon="inline-start" /> ソースを開く</Button>
           {!found && <Button variant="outline" className="h-9 px-4 text-sm" onClick={onSettings}>NVEncCを設定</Button>}
